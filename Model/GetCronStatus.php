@@ -81,6 +81,8 @@ class GetCronStatus implements GetCronStatusInterface
 
         // Default ordering - latest first
         $collection->setOrder('scheduled_at', 'DESC');
+        // Jobs scheduled at the same minute tie on scheduled_at: the unique id keeps pages stable.
+        $collection->setOrder('schedule_id', 'DESC');
         
         // Get total count before applying pagination
         $totalCount = $collection->getSize();

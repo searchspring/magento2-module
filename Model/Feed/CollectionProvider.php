@@ -20,6 +20,7 @@ namespace SearchSpring\Feed\Model\Feed;
 
 use Magento\Catalog\Model\ResourceModel\Product\Collection;
 use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory;
+use Magento\Framework\DB\Select;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use SearchSpring\Feed\Api\Data\FeedSpecificationInterface;
@@ -75,6 +76,14 @@ class CollectionProvider implements CollectionProviderInterface
             $collection = $modifier->modify($collection, $specification);
             $this->logModifier((string) $key, $modifier, $collection, $specification, $startTime);
         }
+
+        // The feed is read page by page with LIMIT/OFFSET (GenerateFeed). That is only correct when
+        // every page query returns the rows in the same total order. Without an ORDER BY on a unique
+        // column MySQL may return them in a different order per page, especially with the stock and
+        // price joins and many products that tie on another column (e.g. a bulk import sharing one
+        // created_at): products then repeat across pages and others are never exported. If anything
+        // else adds an ORDER BY, entity_id breaks the ties.
+        $collection->getSelect()->order('e.entity_id ' . Select::SQL_ASC);
 
         return $collection;
     }
