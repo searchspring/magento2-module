@@ -18,6 +18,7 @@ namespace SearchSpring\Feed\Test\Unit\Model\Feed;
 
 use Magento\Catalog\Model\ResourceModel\Product\Collection;
 use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory;
+use Magento\Framework\DB\Select;
 use SearchSpring\Feed\Api\Data\FeedSpecificationInterface;
 use SearchSpring\Feed\Model\Feed\CollectionProvider;
 use SearchSpring\Feed\Model\Feed\Collection\StatusModifier;
@@ -90,6 +91,13 @@ class CollectionProviderTest extends \PHPUnit\Framework\TestCase
     public function testGetCollection()
     {
         $collectionMock = $this->createMock(Collection::class);
+        $selectMock = $this->createMock(Select::class);
+        $collectionMock->method('getSelect')->willReturn($selectMock);
+        // Paged feed reads need a total order on a unique column.
+        $selectMock->expects($this->once())
+            ->method('order')
+            ->with('e.entity_id ASC')
+            ->willReturnSelf();
         $this->collectionFactoryMock->expects($this->once())
             ->method('create')
             ->willReturn($collectionMock);
