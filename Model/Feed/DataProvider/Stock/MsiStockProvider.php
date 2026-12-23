@@ -27,16 +27,34 @@ use Magento\CatalogInventory\Api\StockItemRepositoryInterface;
 use Magento\CatalogInventory\Model\Stock\Item;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Framework\ObjectManagerInterface;
+// MSI types are only named here (::class does not load them); the services are loaded on first use
 use Magento\InventoryReservationsApi\Model\GetReservationsQuantityInterface;
-use Magento\InventorySalesApi\Api\Data\SalesChannelInterface;
 use Magento\InventorySalesApi\Api\StockResolverInterface as MsiStockResolverInterface;
 use Magento\InventorySalesApi\Model\GetStockItemDataInterface;
 use Magento\Store\Api\WebsiteRepositoryInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Framework\Filesystem\DirectoryList;
 use Psr\Log\LoggerInterface;
+/**
+ * MSI services are loaded on first use, not injected: stores that remove the MSI packages
+ * (composer "replace") must still pass setup:di:compile, which reflects every constructor.
+ * MsiStockResolver only selects this provider when the MSI modules are enabled.
+ */
 class MsiStockProvider implements StockProviderInterface
 {
+    private const MSI_STOCK_RESOLVER = MsiStockResolverInterface::class;
+    private const MSI_GET_STOCK_ITEM_DATA = GetStockItemDataInterface::class;
+    private const MSI_GET_RESERVATIONS_QUANTITY = GetReservationsQuantityInterface::class;
+    /**
+     * SalesChannelInterface::TYPE_WEBSITE
+     */
+    private const SALES_CHANNEL_TYPE_WEBSITE = 'website';
+    /**
+     * self::STOCK_ITEM_QUANTITY
+     */
+    private const STOCK_ITEM_QUANTITY = 'quantity';
+
     /**
      * @var StoreManagerInterface
      */
@@ -46,21 +64,9 @@ class MsiStockProvider implements StockProviderInterface
      */
     private $websiteRepository;
     /**
-     * @var MsiStockResolverInterface
-     */
-    private $stockResolver;
-    /**
-     * @var GetStockItemDataInterface
-     */
-    private $getStockItemData;
-    /**
      * @var Product
      */
     private $productResource;
-    /**
-     * @var GetReservationsQuantityInterface
-     */
-    private $getReservationsQuantity;
     /**
      * @var StockItemCriteriaInterfaceFactory
      */
@@ -81,7 +87,14 @@ class MsiStockProvider implements StockProviderInterface
      * @var LoggerInterface
      */
     private $logger;
-
+    /**
+     * @var ObjectManagerInterface
+     */
+    private $objectManager;
+    /**
+     * @var object[]
+     */
+    private $msiServices = [];
 
     /**
      * MsiStockProvider constructor.
@@ -92,10 +105,8 @@ class MsiStockProvider implements StockProviderInterface
      * @param StockItemRepositoryInterface $legacyStockItemRepository
      * @param StockConfigurationInterface $stockConfiguration
      * @param Type $typeManager
-     * @param GetReservationsQuantityInterface $getReservationsQuantity
-     * @param MsiStockResolverInterface $stockResolver
-     * @param GetStockItemDataInterface $getStockItemData
      * @param LoggerInterface $logger
+     * @param ObjectManagerInterface $objectManager
      */
     public function __construct(
         StoreManagerInterface $storeManager,
@@ -105,10 +116,8 @@ class MsiStockProvider implements StockProviderInterface
         StockItemRepositoryInterface $legacyStockItemRepository,
         StockConfigurationInterface $stockConfiguration,
         Type $typeManager,
-        GetReservationsQuantityInterface $getReservationsQuantity,
-        MsiStockResolverInterface $stockResolver,
-        GetStockItemDataInterface  $getStockItemData,
-        LoggerInterface $logger
+        LoggerInterface $logger,
+        ObjectManagerInterface $objectManager
     ) {
         $this->storeManager = $storeManager;
         $this->websiteRepository = $websiteRepository;
@@ -117,10 +126,8 @@ class MsiStockProvider implements StockProviderInterface
         $this->legacyStockItemRepository = $legacyStockItemRepository;
         $this->stockConfiguration = $stockConfiguration;
         $this->typeManager = $typeManager;
-        $this->getReservationsQuantity =  $getReservationsQuantity;
-        $this->stockResolver =  $stockResolver;
-        $this->getStockItemData =  $getStockItemData;
-        $this->logger =  $logger;
+        $this->logger = $logger;
+        $this->objectManager = $objectManager;
     }
 
     /**
@@ -146,7 +153,10 @@ class MsiStockProvider implements StockProviderInterface
 
         $websiteId = $this->storeManager->getStore($storeId)->getWebsiteId();
         $website = $this->websiteRepository->getById($websiteId);
-        $stock = $this->stockResolver->execute(SalesChannelInterface::TYPE_WEBSITE, $website->getCode());
+        $stockResolver = $this->getMsiService(self::MSI_STOCK_RESOLVER);
+        $getStockItemData = $this->getMsiService(self::MSI_GET_STOCK_ITEM_DATA);
+        $getReservationsQuantity = $this->getMsiService(self::MSI_GET_RESERVATIONS_QUANTITY);
+        $stock = $stockResolver->execute(self::SALES_CHANNEL_TYPE_WEBSITE, $website->getCode());
         $stockId = $stock->getStockId();
         $skus = $this->getSkus($productIds);
         $configurations = $this->getItemConfigurations($productIds);
@@ -161,8 +171,8 @@ class MsiStockProvider implements StockProviderInterface
 
             $sku = (string) $sku;
             try {
-                $stockData = $this->getStockItemData->execute($sku, $stockId) ?? [];
-                $reservation = $this->getReservationsQuantity->execute($sku, $stockId);
+                $stockData = $getStockItemData->execute($sku, $stockId) ?? [];
+                $reservation = $getReservationsQuantity->execute($sku, $stockId);
             } catch (\Exception $exception) {
                 $this->logger->error(
                     "Error processing stock data for SKU: {$sku}",
@@ -217,11 +227,11 @@ class MsiStockProvider implements StockProviderInterface
      */
     private function getQty(array $stockData, float $reservation) : float
     {
-        if (!isset($stockData[GetStockItemDataInterface::QUANTITY])) {
+        if (!isset($stockData[self::STOCK_ITEM_QUANTITY])) {
             return 0;
         }
 
-        return $stockData[GetStockItemDataInterface::QUANTITY] + $reservation;
+        return $stockData[self::STOCK_ITEM_QUANTITY] + $reservation;
     }
 
     /**
@@ -335,5 +345,25 @@ class MsiStockProvider implements StockProviderInterface
         }
 
         return $result;
+    }
+
+    /**
+     * Load an MSI service on first use
+     *
+     * @param string $type
+     * @return object
+     * @throws NoSuchEntityException
+     */
+    private function getMsiService(string $type)
+    {
+        if (!isset($this->msiServices[$type])) {
+            if (!interface_exists($type) && !class_exists($type)) {
+                throw new NoSuchEntityException(__('MSI service %1 is not available', $type));
+            }
+
+            $this->msiServices[$type] = $this->objectManager->get($type);
+        }
+
+        return $this->msiServices[$type];
     }
 }
