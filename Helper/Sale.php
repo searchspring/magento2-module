@@ -58,6 +58,10 @@ class Sale extends AbstractHelper
             $select->where($condition);
         }
 
+        // Chunks are requested by row range (LIMIT/OFFSET): sort on the unique item id so every
+        // chunk query returns rows in the same order and no row repeats or is skipped between chunks.
+        $select->order('main_table.item_id ASC');
+
         // Chunk sales with row range.
         $rowRange = Utils::getRowRange($rowRangeStr);
         if (isset($rowRange[0]) && isset($rowRange[1])) {

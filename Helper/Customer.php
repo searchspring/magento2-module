@@ -60,6 +60,10 @@ class Customer extends AbstractHelper
             $select->where($condition);
         }
 
+        // Chunks are requested by row range (LIMIT/OFFSET): sort on the unique customer id so every
+        // chunk query returns rows in the same order and no row repeats or is skipped between chunks.
+        $select->order('e.entity_id ASC');
+
         // Chunk customers with row range.
         $rowRange = Utils::getRowRange($rowRangeStr);
         if (isset($rowRange[0]) && isset($rowRange[1])) {
