@@ -51,8 +51,7 @@ class MsiStockResolver implements StockResolverInterface
     public function __construct(
         Manager $moduleManager,
         LoggerInterface $logger,
-        array $moduleList = [],
-
+        array $moduleList = []
     ) {
         $this->moduleManager = $moduleManager;
         $this->logger = $logger;

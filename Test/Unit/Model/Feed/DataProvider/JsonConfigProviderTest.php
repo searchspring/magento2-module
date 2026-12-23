@@ -78,14 +78,18 @@ class JsonConfigProviderTest extends \PHPUnit\Framework\TestCase
         $configurableProductMock->expects($this->once())
             ->method('getTypeId')
             ->willReturn('configurable');
-        $this->layoutMock->expects($this->at(0))
+        // blocks in call order ($this->at() was removed in PHPUnit 10)
+        $expectedBlocks = [
+            [Configurable::class, $configurableBlockMock],
+            [SwatchesConfigurable::class, $configurableSwatchesBlockMock],
+        ];
+        $this->layoutMock->expects($this->exactly(2))
             ->method('createBlock')
-            ->with(Configurable::class)
-            ->willReturn($configurableBlockMock);
-        $this->layoutMock->expects($this->at(1))
-            ->method('createBlock')
-            ->with(SwatchesConfigurable::class)
-            ->willReturn($configurableSwatchesBlockMock);
+            ->willReturnCallback(function ($type) use (&$expectedBlocks) {
+                [$expectedType, $block] = array_shift($expectedBlocks);
+                $this->assertSame($expectedType, $type);
+                return $block;
+            });
         $configurableBlockMock->expects($this->once())
             ->method('unsetData')
             ->willReturnSelf();

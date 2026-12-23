@@ -91,12 +91,15 @@ class CsvTest extends \PHPUnit\Framework\TestCase
         $writeDirectoryMock->expects($this->exactly(2))
             ->method('isFile')
             ->willReturn(true);
-        $writeFileMock->expects($this->at(0))
+        // rows in call order ($this->at() was removed in PHPUnit 10)
+        $expectedRows = [[], ['data']];
+        $writeFileMock->expects($this->exactly(2))
             ->method('writeCsv')
-            ->with([], ',', '"');
-        $writeFileMock->expects($this->at(1))
-            ->method('writeCsv')
-            ->with(['data'], ',', '"');
+            ->willReturnCallback(function ($row, $delimiter, $enclosure) use (&$expectedRows) {
+                $this->assertSame(array_shift($expectedRows), $row);
+                $this->assertSame([',', '"'], [$delimiter, $enclosure]);
+                return 1;
+            });
         $this->csv->initialize('test', $feedSpecificationMock);
         $this->csv->appendData([['data']]);
     }

@@ -36,7 +36,7 @@ class FileFactory
      */
     public function __construct(
         FileInterface $csvFile,
-        FileInterface $jsonFile,
+        FileInterface $jsonFile
     ) {
        // $this->fileClassPool = $fileClassPool;
         $this->fileClassPool = [

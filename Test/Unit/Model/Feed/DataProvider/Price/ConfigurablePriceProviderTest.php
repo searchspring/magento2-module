@@ -65,14 +65,21 @@ class ConfigurablePriceProviderTest extends \PHPUnit\Framework\TestCase
         $productMock->expects($this->any())
             ->method('getPriceInfo')
             ->willReturn($priceInfoInterfaceMock);
-        $priceInfoInterfaceMock->expects($this->at(0))
+        // product final and regular price, then the final price of each child, in call order
+        // ($this->at() was removed in PHPUnit 10)
+        $expectedPrices = [
+            [FinalPrice::PRICE_CODE, $finalPriceMock],
+            [RegularPrice::PRICE_CODE, $regularPriceMock],
+            [FinalPrice::PRICE_CODE, $finalPriceMock],
+            [FinalPrice::PRICE_CODE, $finalPriceMock],
+        ];
+        $priceInfoInterfaceMock->expects($this->exactly(4))
             ->method('getPrice')
-            ->with(FinalPrice::PRICE_CODE)
-            ->willReturn($finalPriceMock);
-        $priceInfoInterfaceMock->expects($this->at(1))
-            ->method('getPrice')
-            ->with(RegularPrice::PRICE_CODE)
-            ->willReturn($regularPriceMock);
+            ->willReturnCallback(function ($priceCode) use (&$expectedPrices) {
+                [$expectedCode, $price] = array_shift($expectedPrices);
+                $this->assertSame($expectedCode, $priceCode);
+                return $price;
+            });
         $finalPriceMock->expects($this->once())
             ->method('getMinimalPrice')
             ->willReturn($priceInterfaceMock);
@@ -102,26 +109,13 @@ class ConfigurablePriceProviderTest extends \PHPUnit\Framework\TestCase
         $childMockSecond->expects($this->any())
             ->method('getPriceInfo')
             ->willReturn($priceInfoInterfaceMock);
-        $priceInfoInterfaceMock->expects($this->at(2))
-            ->method('getPrice')
-            ->with(FinalPrice::PRICE_CODE)
-            ->willReturn($finalPriceMock);
-        $priceInfoInterfaceMock->expects($this->at(3))
-            ->method('getPrice')
-            ->with(FinalPrice::PRICE_CODE)
-            ->willReturn($finalPriceMock);
         $finalPriceMock->expects($this->any())
             ->method('getAmount')
             ->willReturn($amountInterfaceMock);
-        $amountInterfaceMock->expects($this->at(0))
+        // first child 2.0; second child 2.5 is compared, then taken as the maximum
+        $amountInterfaceMock->expects($this->exactly(3))
             ->method('getValue')
-            ->willReturn(2.0);
-        $amountInterfaceMock->expects($this->at(1))
-            ->method('getValue')
-            ->willReturn(2.5);
-        $amountInterfaceMock->expects($this->at(2))
-            ->method('getValue')
-            ->willReturn(2.5);
+            ->willReturnOnConsecutiveCalls(2.0, 2.5, 2.5);
 
         $this->assertSame(
             [

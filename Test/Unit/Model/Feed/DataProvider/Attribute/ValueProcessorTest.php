@@ -100,13 +100,8 @@ class ValueProcessorTest extends \PHPUnit\Framework\TestCase
         $attributeMock->expects($this->once())
             ->method('usesSource')
             ->willReturn(false);
-        $attributeMock->expects($this->at(0))
-            ->method('getAttributeCode')
-            ->willReturn($attributeMock);
-        $attributeMock->expects($this->at(1))
-            ->method('getAttributeCode')
-            ->willReturn('test');
-        $attributeMock->expects($this->at(2))
+        // read by getValue() and isSourceAttribute(), then getValue() fails on the object value
+        $attributeMock->expects($this->exactly(2))
             ->method('getAttributeCode')
             ->willReturn('test');
 

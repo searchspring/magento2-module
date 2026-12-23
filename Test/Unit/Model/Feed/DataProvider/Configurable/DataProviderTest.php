@@ -140,14 +140,12 @@ class DataProviderTest extends \PHPUnit\Framework\TestCase
         $entityMetadataMock->expects($this->any())
             ->method('getLinkField')
             ->willReturn('entity_id');
-        $productMock->expects($this->at(1))
+        // getTypeId() and getData() alternate per product; only getData() returns the id
+        // ($this->at() was removed in PHPUnit 10)
+        $productMock->expects($this->exactly(2))
             ->method('getData')
             ->with('entity_id')
-            ->willReturn(1);
-        $productMock->expects($this->at(3))
-            ->method('getData')
-            ->with('entity_id')
-            ->willReturn(2);
+            ->willReturnOnConsecutiveCalls(1, 2);
         $this->childStorageMock->expects($this->any())
             ->method('get')
             ->willReturn([]);
@@ -195,30 +193,11 @@ class DataProviderTest extends \PHPUnit\Framework\TestCase
         $configurableCollectionMock->expects($this->once())
             ->method('getItems')
             ->willReturn([$childProductMock, $childProductMock, $childProductMock]);
-        $childProductMock->expects($this->at(0))
+        // getParentId() is read twice per child: once to check it, once as the key
+        $childProductMock->expects($this->exactly(6))
             ->method('__call')
             ->with('getParentId')
-            ->willReturn(1);
-        $childProductMock->expects($this->at(1))
-            ->method('__call')
-            ->with('getParentId')
-            ->willReturn(1);
-        $childProductMock->expects($this->at(2))
-            ->method('__call')
-            ->with('getParentId')
-            ->willReturn(2);
-        $childProductMock->expects($this->at(3))
-            ->method('__call')
-            ->with('getParentId')
-            ->willReturn(2);
-        $childProductMock->expects($this->at(4))
-            ->method('__call')
-            ->with('getParentId')
-            ->willReturn(3);
-        $childProductMock->expects($this->at(5))
-            ->method('__call')
-            ->with('getParentId')
-            ->willReturn(3);
+            ->willReturnOnConsecutiveCalls(1, 1, 2, 2, 3, 3);
         $this->childStorageMock->expects($this->once())
             ->method('set')
             ->with([
@@ -255,14 +234,12 @@ class DataProviderTest extends \PHPUnit\Framework\TestCase
         $entityMetadataMock->expects($this->any())
             ->method('getLinkField')
             ->willReturn('entity_id');
-        $productMock->expects($this->at(1))
+        // getTypeId() and getData() alternate per product; only getData() returns the id
+        // ($this->at() was removed in PHPUnit 10)
+        $productMock->expects($this->exactly(2))
             ->method('getData')
             ->with('entity_id')
-            ->willReturn(1);
-        $productMock->expects($this->at(3))
-            ->method('getData')
-            ->with('entity_id')
-            ->willReturn(2);
+            ->willReturnOnConsecutiveCalls(1, 2);
 
         $this->assertSame(
             [
@@ -294,11 +271,11 @@ class DataProviderTest extends \PHPUnit\Framework\TestCase
             ->method('getIterator')
             ->willReturn(new \ArrayIterator([$configurableAttributeMock, $configurableAttributeMockSecond]));
 
-        $configurableAttributeMock->expects($this->at(0))
+        $configurableAttributeMock->expects($this->once())
             ->method('__call')
             ->with('getProductAttribute')
             ->willReturn($abstractAttributeMock);
-        $configurableAttributeMockSecond->expects($this->at(0))
+        $configurableAttributeMockSecond->expects($this->once())
             ->method('__call')
             ->with('getProductAttribute')
             ->willReturn($abstractAttributeMockSecond);

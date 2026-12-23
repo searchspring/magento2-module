@@ -35,7 +35,7 @@ class ConfigurableChildProvider implements DataProviderInterface
      * @param Configurable $configurableType
      */
     public function __construct(
-        Configurable $configurableType,
+        Configurable $configurableType
     )
     {
         $this->configurableType = $configurableType;

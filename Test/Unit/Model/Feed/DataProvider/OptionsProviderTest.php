@@ -104,14 +104,17 @@ class OptionsProviderTest extends \PHPUnit\Framework\TestCase
         $this->optionCollectionFactoryMock->expects($this->once())
             ->method('create')
             ->willReturn($collectionMock);
-        $collectionMock->expects($this->at(0))
+        // filters in call order ($this->at() was removed in PHPUnit 10)
+        $expectedFilters = [
+            ['product_id', ['in' => [1]]],
+            ['type', 'drop_down'],
+        ];
+        $collectionMock->expects($this->exactly(2))
             ->method('addFieldToFilter')
-            ->with('product_id', ['in' => [1]])
-            ->willReturnSelf();
-        $collectionMock->expects($this->at(1))
-            ->method('addFieldToFilter')
-            ->with('type', 'drop_down')
-            ->willReturnSelf();
+            ->willReturnCallback(function ($field, $condition) use (&$expectedFilters, $collectionMock) {
+                $this->assertSame(array_shift($expectedFilters), [$field, $condition]);
+                return $collectionMock;
+            });
         $collectionMock->expects($this->once())
             ->method('addTitleToResult')
             ->with(1)

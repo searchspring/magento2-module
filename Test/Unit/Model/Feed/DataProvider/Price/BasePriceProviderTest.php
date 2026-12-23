@@ -49,18 +49,19 @@ class BasePriceProviderTest extends \PHPUnit\Framework\TestCase
         $productMock->expects($this->any())
             ->method('getPriceInfo')
             ->willReturn($priceInfoInterfaceMock);
-        $priceInfoInterfaceMock->expects($this->at(0))
+        // prices in call order ($this->at() was removed in PHPUnit 10)
+        $expectedPrices = [
+            [FinalPrice::PRICE_CODE, $finalPriceMock],
+            [RegularPrice::PRICE_CODE, $regularPriceMock],
+            [FinalPrice::PRICE_CODE, $finalPriceMock],
+        ];
+        $priceInfoInterfaceMock->expects($this->exactly(3))
             ->method('getPrice')
-            ->with(FinalPrice::PRICE_CODE)
-            ->willReturn($finalPriceMock);
-        $priceInfoInterfaceMock->expects($this->at(1))
-            ->method('getPrice')
-            ->with(RegularPrice::PRICE_CODE)
-            ->willReturn($regularPriceMock);
-        $priceInfoInterfaceMock->expects($this->at(2))
-            ->method('getPrice')
-            ->with(FinalPrice::PRICE_CODE)
-            ->willReturn($finalPriceMock);
+            ->willReturnCallback(function ($priceCode) use (&$expectedPrices) {
+                [$expectedCode, $price] = array_shift($expectedPrices);
+                $this->assertSame($expectedCode, $priceCode);
+                return $price;
+            });
         $finalPriceMock->expects($this->once())
             ->method('getMinimalPrice')
             ->willReturn($priceInterfaceMock);
