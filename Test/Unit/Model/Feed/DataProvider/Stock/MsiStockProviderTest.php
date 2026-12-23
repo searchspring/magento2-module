@@ -26,6 +26,8 @@ use Magento\CatalogInventory\Api\StockItemRepositoryInterface;
 use Magento\CatalogInventory\Model\Stock\Item;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\DB\Select;
+use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Framework\ObjectManagerInterface;
 use Magento\InventoryApi\Api\Data\StockInterface;
 use Magento\InventoryReservationsApi\Model\GetReservationsQuantityInterface;
 use Magento\InventorySalesApi\Api\Data\SalesChannelInterface;
@@ -72,6 +74,16 @@ class MsiStockProviderTest extends \PHPUnit\Framework\TestCase
 
     private $loggerMock;
 
+    /**
+     * @var ObjectManagerInterface
+     */
+    private $objectManagerMock;
+
+    /**
+     * @var string[] MSI services requested from the object manager, in order
+     */
+    private $loadedMsiServices = [];
+
     private $msiStockProvider;
 
     public function setUp(): void
@@ -87,6 +99,18 @@ class MsiStockProviderTest extends \PHPUnit\Framework\TestCase
         $this->stockResolverMock = $this->createMock(MsiStockResolverInterface::class);
         $this->getStockItemDataMock = $this->createMock(GetStockItemDataInterface::class);
         $this->loggerMock = $this->createMock(LoggerInterface::class);
+        // returns the service mocks assigned at call time, so a test can replace them before getStock()
+        $this->objectManagerMock = $this->createMock(ObjectManagerInterface::class);
+        $this->objectManagerMock->method('get')
+            ->willReturnCallback(function ($type) {
+                $this->loadedMsiServices[] = $type;
+                $services = [
+                    GetReservationsQuantityInterface::class => $this->getReservationsQuantityMock,
+                    MsiStockResolverInterface::class => $this->stockResolverMock,
+                    GetStockItemDataInterface::class => $this->getStockItemDataMock,
+                ];
+                return $services[$type];
+            });
         $this->msiStockProvider = new MsiStockProvider(
             $this->storeManagerMock,
             $this->websiteRepositoryMock,
@@ -95,10 +119,8 @@ class MsiStockProviderTest extends \PHPUnit\Framework\TestCase
             $this->legacyStockItemRepositoryMock,
             $this->stockConfigurationMock,
             $this->typeManagerMock,
-            $this->getReservationsQuantityMock,
-            $this->stockResolverMock,
-            $this->getStockItemDataMock,
-            $this->loggerMock
+            $this->loggerMock,
+            $this->objectManagerMock
         );
     }
 
@@ -121,16 +143,9 @@ class MsiStockProviderTest extends \PHPUnit\Framework\TestCase
         $stockItemCollectionMock = $this->getMockForAbstractClass(StockItemCollectionInterface::class);
         $legacyStockInterfaceMock = $this->getMockForAbstractClass(StockItemCriteriaInterface::class);
 
-        $msiStockProvider = new \ReflectionClass(MsiStockProvider::class);
-        $getReservationsQuantity = $msiStockProvider->getProperty('getReservationsQuantity');
-        $getReservationsQuantity->setAccessible(true);
-        $getReservationsQuantity->setValue($this->msiStockProvider, $getReservationsQuantityMock);
-        $stockResolver = $msiStockProvider->getProperty('stockResolver');
-        $stockResolver->setAccessible(true);
-        $stockResolver->setValue($this->msiStockProvider, $stockResolverMock);
-        $getStockItemData = $msiStockProvider->getProperty('getStockItemData');
-        $getStockItemData->setAccessible(true);
-        $getStockItemData->setValue($this->msiStockProvider, $getStockItemDataMock);
+        $this->getReservationsQuantityMock = $getReservationsQuantityMock;
+        $this->stockResolverMock = $stockResolverMock;
+        $this->getStockItemDataMock = $getStockItemDataMock;
 
         $this->storeManagerMock->expects($this->once())
             ->method('getStore')
@@ -289,16 +304,9 @@ class MsiStockProviderTest extends \PHPUnit\Framework\TestCase
         $stockItemCollectionMock = $this->getMockForAbstractClass(StockItemCollectionInterface::class);
         $legacyStockInterfaceMock = $this->getMockForAbstractClass(StockItemCriteriaInterface::class);
 
-        $msiStockProvider = new \ReflectionClass(MsiStockProvider::class);
-        $getReservationsQuantity = $msiStockProvider->getProperty('getReservationsQuantity');
-        $getReservationsQuantity->setAccessible(true);
-        $getReservationsQuantity->setValue($this->msiStockProvider, $getReservationsQuantityMock);
-        $stockResolver = $msiStockProvider->getProperty('stockResolver');
-        $stockResolver->setAccessible(true);
-        $stockResolver->setValue($this->msiStockProvider, $stockResolverMock);
-        $getStockItemData = $msiStockProvider->getProperty('getStockItemData');
-        $getStockItemData->setAccessible(true);
-        $getStockItemData->setValue($this->msiStockProvider, $getStockItemDataMock);
+        $this->getReservationsQuantityMock = $getReservationsQuantityMock;
+        $this->stockResolverMock = $stockResolverMock;
+        $this->getStockItemDataMock = $getStockItemDataMock;
 
         $this->storeManagerMock->expects($this->once())
             ->method('getStore')
@@ -458,5 +466,68 @@ class MsiStockProviderTest extends \PHPUnit\Framework\TestCase
             ],
             $this->msiStockProvider->getStock($productIds, 1)
         );
+    }
+
+    public function testMsiServicesAreLoadedOnFirstUseOnce()
+    {
+        $this->assertSame([], $this->loadedMsiServices, 'nothing is loaded when the provider is created');
+        $this->assertSame([], $this->msiStockProvider->getStock([], 1));
+        $this->assertSame([], $this->loadedMsiServices, 'nothing is loaded for an empty product list');
+
+        $storeMock = $this->createMock(StoreInterface::class);
+        $websiteMock = $this->createMock(WebsiteInterface::class);
+        $stockMock = $this->createMock(StockInterface::class);
+        $criteriaMock = $this->createMock(StockItemCriteriaInterface::class);
+        $stockItemCollectionMock = $this->createMock(StockItemCollectionInterface::class);
+        $connectionMock = $this->createMock(AdapterInterface::class);
+        $selectMock = $this->createMock(Select::class);
+        $this->storeManagerMock->method('getStore')->willReturn($storeMock);
+        $storeMock->method('getWebsiteId')->willReturn(1);
+        $this->websiteRepositoryMock->method('getById')->willReturn($websiteMock);
+        $websiteMock->method('getCode')->willReturn('base');
+        $this->stockResolverMock->expects($this->exactly(2))
+            ->method('execute')
+            ->with('website', 'base')
+            ->willReturn($stockMock);
+        $stockMock->method('getStockId')->willReturn(1);
+        $this->productResourceMock->method('getProductsSku')->willReturn([]);
+        $this->productResourceMock->method('getConnection')->willReturn($connectionMock);
+        $connectionMock->method('select')->willReturn($selectMock);
+        $selectMock->method('from')->willReturnSelf();
+        $selectMock->method('where')->willReturnSelf();
+        $connectionMock->method('fetchPairs')->willReturn([]);
+        $this->legacyStockItemCriteriaFactoryMock->method('create')->willReturn($criteriaMock);
+        $this->legacyStockItemRepositoryMock->method('getList')->willReturn($stockItemCollectionMock);
+        $stockItemCollectionMock->method('getItems')->willReturn([]);
+
+        $this->msiStockProvider->getStock([1], 1);
+        $this->msiStockProvider->getStock([1], 1);
+
+        $this->assertSame(
+            [
+                MsiStockResolverInterface::class,
+                GetStockItemDataInterface::class,
+                GetReservationsQuantityInterface::class,
+            ],
+            $this->loadedMsiServices,
+            'each MSI service is loaded once and reused'
+        );
+    }
+
+    public function testMissingMsiServiceFailsWithClearMessage()
+    {
+        $getMsiService = new \ReflectionMethod(MsiStockProvider::class, 'getMsiService');
+        $getMsiService->setAccessible(true);
+
+        try {
+            $getMsiService->invoke($this->msiStockProvider, 'Magento\\InventoryNotInstalled\\Api\\ServiceInterface');
+            $this->fail('NoSuchEntityException expected');
+        } catch (NoSuchEntityException $exception) {
+            $this->assertStringContainsString(
+                'Magento\\InventoryNotInstalled\\Api\\ServiceInterface',
+                $exception->getMessage()
+            );
+        }
+        $this->assertSame([], $this->loadedMsiServices, 'the object manager is not asked for a missing service');
     }
 }

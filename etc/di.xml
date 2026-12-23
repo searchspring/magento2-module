@@ -339,11 +339,21 @@
         </arguments>
     </virtualType>
 
-    <virtualType name="SearchSpringFeedLogger" type="Magento\Framework\Logger\Monolog">
+    <!-- A failed log write (for example var/log not writable by the cron user, or a full disk)
+         is ignored instead of stopping the feed: WhatFailureGroupHandler catches handler errors -->
+    <virtualType name="SearchSpringFeedSafeLogHandler" type="Monolog\Handler\WhatFailureGroupHandler">
         <arguments>
             <argument name="handlers" xsi:type="array">
                 <item name="debug" xsi:type="object">SearchSpringFeedBaseLogHandler</item>
                 <item name="system" xsi:type="object">SearchSpringFeedSystemLogHandler</item>
+            </argument>
+        </arguments>
+    </virtualType>
+
+    <virtualType name="SearchSpringFeedLogger" type="Magento\Framework\Logger\Monolog">
+        <arguments>
+            <argument name="handlers" xsi:type="array">
+                <item name="safe" xsi:type="object">SearchSpringFeedSafeLogHandler</item>
             </argument>
         </arguments>
     </virtualType>
