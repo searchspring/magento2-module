@@ -18,9 +18,6 @@ namespace SearchSpring\Feed\Test\Unit\Model\Feed\DataProvider\Product;
 
 use Magento\Catalog\Model\ResourceModel\Eav\Attribute;
 use Magento\Catalog\Model\Product;
-use Magento\Catalog\Pricing\Price\FinalPrice;
-use Magento\Framework\Pricing\Price\PriceInterface;
-use Magento\Framework\Pricing\PriceInfoInterface;
 use PHPUnit\Framework\TestCase;
 use SearchSpring\Feed\Api\Data\FeedSpecificationInterface;
 use SearchSpring\Feed\Model\Feed\DataProvider\Attribute\ValueProcessor;
@@ -40,97 +37,50 @@ class GetChildProductsDataTest extends TestCase
 
     public function testGetProductData()
     {
-        $priceInterfaceMock = $this->createMock(PriceInterface::class);
-        $finalPriceMock = $this->createMock(FinalPrice::class);
-        $priceInfoInterfaceMock = $this->getMockForAbstractClass(PriceInfoInterface::class);
         $childAttributeMock = $this->createMock(Attribute::class);
         $childAttributeMockSecond = $this->createMock(Attribute::class);
-        $feedSpecificationMock = $this->getMockForAbstractClass(FeedSpecificationInterface::class);
+        $childAttributeMock->expects($this->any())
+            ->method('getAttributeCode')
+            ->willReturn('child_code_1');
+        $childAttributeMockSecond->expects($this->any())
+            ->method('getAttributeCode')
+            ->willReturn('child_code_2');
+        $feedSpecificationMock = $this->getMockBuilder(FeedSpecificationInterface::class)->getMock();
         $feedSpecificationMock->expects($this->once())
             ->method('getIgnoreFields')
             ->willReturn([]);
+
         $childProductMock = $this->createMock(Product::class);
+        $childProductMock->expects($this->exactly(2))
+            ->method('getData')
+            ->willReturnCallback(function ($key) {
+                return ['child_code_1' => 'test_value_1', 'child_code_2' => 'test_value_2'][$key];
+            });
         $childProductMockSecond = $this->createMock(Product::class);
-        $childProducts = [
-            $childProductMock,
-            $childProductMockSecond
+        $childProductMockSecond->expects($this->exactly(2))
+            ->method('getData')
+            ->willReturnCallback(function ($key) {
+                return ['child_code_1' => 'test_value_3', 'child_code_2' => 'test_value_4'][$key];
+            });
+
+        // every child, then every attribute, in call order ($this->at() was removed in PHPUnit 10)
+        $expectedValues = [
+            [$childAttributeMock, 'test_value_1', $childProductMock],
+            [$childAttributeMockSecond, 'test_value_2', $childProductMock],
+            [$childAttributeMock, 'test_value_3', $childProductMockSecond],
+            [$childAttributeMockSecond, 'test_value_4', $childProductMockSecond],
         ];
-        $childAttributeCode = 'child_code_1';
-        $childSecondAttributeCode = 'child_code_2';
-        $childAttributeMock->expects($this->any())
-            ->method('getAttributeCode')
-            ->willReturn($childAttributeCode);
-        $childProductMock->expects($this->at(0))
-            ->method('getData')
-            ->with($childAttributeCode)
-            ->willReturn('test_value_1');
-        $this->valueProcessorMock->expects($this->at(0))
+        $this->valueProcessorMock->expects($this->exactly(4))
             ->method('getValue')
-            ->with($childAttributeMock, 'test_value_1')
-            ->willReturn('test_value_1');
-        $childProductMock->expects($this->at(1))
-            ->method('getData')
-            ->with($childSecondAttributeCode)
-            ->willReturn('test_value_2');
-        $this->valueProcessorMock->expects($this->at(1))
-            ->method('getValue')
-            ->with($childAttributeMock, 'test_value_2')
-            ->willReturn('test_value_2');
-        $childProductMock->expects($this->any())
-            ->method('getSku')
-            ->willReturn('child_sku_1');
-        $childProductMock->expects($this->any())
-            ->method('getName')
-            ->willReturn('child_name_1');
-        $feedSpecificationMock->expects($this->any())
-            ->method('getIncludeChildPrices')
-            ->willReturn(true);
-        $childProductMock->expects($this->once())
-            ->method('getPriceInfo')
-            ->willReturn($priceInfoInterfaceMock);
-        $priceInfoInterfaceMock->expects($this->any())
-            ->method('getPrice')
-            ->with(FinalPrice::PRICE_CODE)
-            ->willReturn($finalPriceMock);
-        $finalPriceMock->expects($this->any())
-            ->method('getMinimalPrice')
-            ->willReturn($priceInterfaceMock);
-        $priceInterfaceMock->expects($this->at(0))
-            ->method('getValue')
-            ->willReturn(3.0);
+            ->willReturnCallback(function ($attribute, $value, $product) use (&$expectedValues) {
+                [$expectedAttribute, $expectedValue, $expectedProduct] = array_shift($expectedValues);
+                $this->assertSame($expectedAttribute, $attribute);
+                $this->assertSame($expectedValue, $value);
+                $this->assertSame($expectedProduct, $product);
+                return $value;
+            });
 
-        $childAttributeMockSecond->expects($this->any())
-            ->method('getAttributeCode')
-            ->willReturn($childSecondAttributeCode);
-        $childProductMockSecond->expects($this->at(0))
-            ->method('getData')
-            ->with($childAttributeCode)
-            ->willReturn('test_value_3');
-        $this->valueProcessorMock->expects($this->at(2))
-            ->method('getValue')
-            ->with($childAttributeMock, 'test_value_3')
-            ->willReturn('test_value_3');
-        $childProductMockSecond->expects($this->at(1))
-            ->method('getData')
-            ->with($childSecondAttributeCode)
-            ->willReturn('test_value_4');
-        $this->valueProcessorMock->expects($this->at(3))
-            ->method('getValue')
-            ->with($childAttributeMockSecond, 'test_value_4')
-            ->willReturn('test_value_4');
-        $childProductMockSecond->expects($this->any())
-            ->method('getSku')
-            ->willReturn('child_sku_2');
-        $childProductMockSecond->expects($this->any())
-            ->method('getName')
-            ->willReturn('child_name_2');
-        $childProductMockSecond->expects($this->once())
-            ->method('getPriceInfo')
-            ->willReturn($priceInfoInterfaceMock);
-        $priceInterfaceMock->expects($this->at(1))
-            ->method('getValue')
-            ->willReturn(3.33);
-
+        // child_sku, child_name and child_final_price are added by another data provider since 2.4.2
         $this->assertSame(
             [
                 'child_code_1' => [
@@ -143,29 +93,14 @@ class GetChildProductsDataTest extends TestCase
                     1 => 'test_value_2',
                     2 => 'test_value_4'
                 ],
-                'child_sku' => [
-                    0 => 'child_sku_1',
-                    1 => 'child_sku_2'
-                ],
-                'child_name' => [
-                    0 => 'child_name_1',
-                    1 => 'child_name_2'
-                ],
-                'child_final_price' => [
-                    0 => 3.0,
-                    1 => 3.33
-                ]
             ],
             $this->getChildProductsData->getProductData(
                 [
                     'child_code_1' => 'test_value',
                     'child_code_2' => 'test_value_1',
                 ],
-                $childProducts,
-                [
-                    $childAttributeMock,
-                    $childAttributeMockSecond,
-                ],
+                [$childProductMock, $childProductMockSecond],
+                [$childAttributeMock, $childAttributeMockSecond],
                 $feedSpecificationMock
             )
         );

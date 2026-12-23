@@ -70,6 +70,7 @@ class GetStoresInfoTest extends \PHPUnit\Framework\TestCase
 
     public function testGetAsHtml()
     {
+        $viewReads = [];
         $viewMock = $this->createMock(View::class);
         $storeMock = $this->createMock(Store::class);
         $storeMockSecond = $this->createMock(Store::class);
@@ -94,9 +95,7 @@ class GetStoresInfoTest extends \PHPUnit\Framework\TestCase
         $this->viewConfigMock->expects($this->any())
             ->method('getViewConfig')
             ->willReturn($viewMock);
-        $viewMock->expects($this->at(0))
-            ->method('read')
-            ->willReturn(
+        $viewReads[] = (
                 [
                     'media' => [
                         'Magento_Catalog' => [
@@ -128,9 +127,7 @@ class GetStoresInfoTest extends \PHPUnit\Framework\TestCase
         $storeMockSecond->expects($this->any())
             ->method('getId')
             ->willReturn(2);
-        $viewMock->expects($this->at(1))
-            ->method('read')
-            ->willReturn(
+        $viewReads[] = (
                 [
                     'media' => [
                         'Magento_Catalog' => [
@@ -153,11 +150,17 @@ class GetStoresInfoTest extends \PHPUnit\Framework\TestCase
                 ]
             );
 
+        // read() results in call order ($this->at() was removed in PHPUnit 10)
+        $viewMock->expects($this->exactly(count($viewReads)))
+            ->method('read')
+            ->willReturnOnConsecutiveCalls(...$viewReads);
         $this->assertSame($result, $this->getStoresInfoModel->getAsHtml());
     }
 
     public function testGetAsJson()
     {
+        $viewReads = [];
+        $themeIdCalls = [];
         $viewMock = $this->createMock(View::class);
         $storeMock = $this->createMock(Store::class);
         $storeMockSecond = $this->createMock(Store::class);
@@ -207,19 +210,14 @@ class GetStoresInfoTest extends \PHPUnit\Framework\TestCase
         $storeMock->expects($this->any())
             ->method('getId')
             ->willReturn(1);
-        $this->scopeConfigMock->expects($this->at(0))
-            ->method('getValue')
-            ->with(DesignInterface::XML_PATH_THEME_ID, ScopeInterface::SCOPE_STORE, 1)
-            ->willReturn(3);
+        $themeIdCalls[] = [[DesignInterface::XML_PATH_THEME_ID, ScopeInterface::SCOPE_STORE, 1], 3];
         $this->emulationMock->expects($this->any())
             ->method('startEnvironmentEmulation')
             ->withAnyParameters();
         $this->viewConfigMock->expects($this->any())
             ->method('getViewConfig')
             ->willReturn($viewMock);
-        $viewMock->expects($this->at(0))
-            ->method('read')
-            ->willReturn(
+        $viewReads[] = (
                 [
                     'media' => [
                         'Magento_Catalog' => [
@@ -238,13 +236,8 @@ class GetStoresInfoTest extends \PHPUnit\Framework\TestCase
         $storeMockSecond->expects($this->any())
             ->method('getId')
             ->willReturn(2);
-        $this->scopeConfigMock->expects($this->at(1))
-            ->method('getValue')
-            ->with(DesignInterface::XML_PATH_THEME_ID, ScopeInterface::SCOPE_STORE, 2)
-            ->willReturn(6);
-        $viewMock->expects($this->at(1))
-            ->method('read')
-            ->willReturn(
+        $themeIdCalls[] = [[DesignInterface::XML_PATH_THEME_ID, ScopeInterface::SCOPE_STORE, 2], 6];
+        $viewReads[] = (
                 [
                     'media' => [
                         'Magento_Catalog' => [
@@ -255,6 +248,17 @@ class GetStoresInfoTest extends \PHPUnit\Framework\TestCase
             );
 
 
+        // read() results in call order ($this->at() was removed in PHPUnit 10)
+        $viewMock->expects($this->exactly(count($viewReads)))
+            ->method('read')
+            ->willReturnOnConsecutiveCalls(...$viewReads);
+        $this->scopeConfigMock->expects($this->exactly(count($themeIdCalls)))
+            ->method('getValue')
+            ->willReturnCallback(function (...$arguments) use (&$themeIdCalls) {
+                [$expectedArguments, $themeId] = array_shift($themeIdCalls);
+                $this->assertSame($expectedArguments, $arguments);
+                return $themeId;
+            });
         $this->assertSame(
             [
                 [

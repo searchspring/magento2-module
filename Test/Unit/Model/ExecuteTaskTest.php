@@ -146,10 +146,14 @@ class ExecuteTaskTest extends \PHPUnit\Framework\TestCase
             ->with($time)
             ->willReturnSelf();
 
-        $taskMock->expects($this->at(2))
+        // setStatus() order is checked after execute(): $this->at() was removed in PHPUnit 10
+        $statuses = [];
+        $taskMock->expects($this->exactly(2))
             ->method('setStatus')
-            ->with(MetadataInterface::TASK_STATUS_PROCESSING)
-            ->willReturnSelf();
+            ->willReturnCallback(function ($status) use (&$statuses, $taskMock) {
+                $statuses[] = $status;
+                return $taskMock;
+            });
 
         $this->taskRepositoryMock->expects($this->exactly(2))
             ->method('save')
@@ -175,10 +179,6 @@ class ExecuteTaskTest extends \PHPUnit\Framework\TestCase
             ->method('setCode')
             ->with(GenericException::CODE)
             ->willReturnSelf();
-        $taskMock->expects($this->at(3))
-            ->method('setStatus')
-            ->with(MetadataInterface::TASK_STATUS_ERROR)
-            ->willReturnSelf();
         $taskMock->expects($this->once())
             ->method('setError')
             ->with($taskErrorMock)
@@ -189,5 +189,9 @@ class ExecuteTaskTest extends \PHPUnit\Framework\TestCase
             ->willReturnSelf();
 
         $this->assertSame(null, $this->executeTask->execute($taskMock));
+        $this->assertSame(
+            [MetadataInterface::TASK_STATUS_PROCESSING, MetadataInterface::TASK_STATUS_ERROR],
+            $statuses
+        );
     }
 }

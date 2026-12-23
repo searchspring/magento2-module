@@ -186,7 +186,7 @@ class PreSignedUrlStorage implements StorageInterface
         $urlPath = parse_url($this->specification->getPreSignedUrl(), PHP_URL_PATH);
 
         // For json.gz,csv.gz treat as JSON/ csv format for compression
-        if (str_contains($urlPath, MetadataInterface::FORMAT_JSON_GZ) || str_contains($urlPath, MetadataInterface::FORMAT_CSV_GZ)) {
+        if (strpos($urlPath, MetadataInterface::FORMAT_JSON_GZ) !== false || strpos($urlPath, MetadataInterface::FORMAT_CSV_GZ) !== false) {
             $gzFilePath = $filePath . '.gz';
             $this->compressFile($filePath, $gzFilePath);
             $filePath = $gzFilePath;  // Use the gzipped file for saving

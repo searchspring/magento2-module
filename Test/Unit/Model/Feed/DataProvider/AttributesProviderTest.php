@@ -82,12 +82,9 @@ class AttributesProviderTest extends \PHPUnit\Framework\TestCase
                     'test1' => 'data2'
                 ]
             );
-        $this->valueProcessorMock->expects($this->at(0))
+        $this->valueProcessorMock->expects($this->exactly(2))
             ->method('getValue')
-            ->willReturn('code');
-        $this->valueProcessorMock->expects($this->at(1))
-            ->method('getValue')
-            ->willReturn('code1');
+            ->willReturnOnConsecutiveCalls('code', 'code1');
         $this->assertSame(
             [
                 [

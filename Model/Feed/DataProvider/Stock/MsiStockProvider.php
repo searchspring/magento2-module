@@ -108,7 +108,7 @@ class MsiStockProvider implements StockProviderInterface
         GetReservationsQuantityInterface $getReservationsQuantity,
         MsiStockResolverInterface $stockResolver,
         GetStockItemDataInterface  $getStockItemData,
-        LoggerInterface $logger,
+        LoggerInterface $logger
     ) {
         $this->storeManager = $storeManager;
         $this->websiteRepository = $websiteRepository;

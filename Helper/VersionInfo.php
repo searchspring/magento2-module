@@ -42,7 +42,7 @@ class VersionInfo extends AbstractHelper
      * @param DirectoryList $directoryList
      * @param Dir $moduleDirs
      */
-    public function __construct(ProductMetadataInterface $productMetadata, DirectoryList $directoryList, Dir $moduleDirs,)
+    public function __construct(ProductMetadataInterface $productMetadata, DirectoryList $directoryList, Dir $moduleDirs)
     {
         $this->productMetadata = $productMetadata;
         $this->directoryList = $directoryList;

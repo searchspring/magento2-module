@@ -482,9 +482,9 @@ class GenerateFeed implements GenerateFeedInterface
         if ($fileBaseExtension === MetadataInterface::FORMAT_CSV || $fileBaseExtension === MetadataInterface::FORMAT_JSON) {
             $feedSpecification->setFormat($fileBaseExtension); // Set format as csv or json based on URL extension
         } elseif ($secondExtension === MetadataInterface::FORMAT_GZ) {
-            if (str_contains($urlPath, MetadataInterface::FORMAT_JSON_GZ)) {
+            if (strpos($urlPath, MetadataInterface::FORMAT_JSON_GZ) !== false) {
                 $feedSpecification->setFormat(MetadataInterface::FORMAT_JSON); // For json.gz, treat as JSON format
-            } elseif (str_contains($urlPath, MetadataInterface::FORMAT_CSV_GZ)) {
+            } elseif (strpos($urlPath, MetadataInterface::FORMAT_CSV_GZ) !== false) {
                 $feedSpecification->setFormat(MetadataInterface::FORMAT_CSV); // For csv.gz, treat as CSV format
             }
         } else {

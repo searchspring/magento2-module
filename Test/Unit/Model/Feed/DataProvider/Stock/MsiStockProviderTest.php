@@ -197,42 +197,30 @@ class MsiStockProviderTest extends \PHPUnit\Framework\TestCase
             ->method('getProductId')
             ->willReturn(3);
 
-        $getStockItemDataMock->expects($this->at(0))
+        // getStock() catches \Exception around these lookups, so an assertion inside the
+        // callbacks would be swallowed: record the calls and check them after getStock().
+        // ($this->at() was removed in PHPUnit 10)
+        $stockItemDataCalls = [];
+        $getStockItemDataMock->expects($this->exactly(3))
             ->method('execute')
-            ->with('1', 1)
-            ->willReturn([
-                'quantity' => 1,
-                'is_salable' => true
-            ]);
-        $getStockItemDataMock->expects($this->at(1))
+            ->willReturnCallback(function (...$arguments) use (&$stockItemDataCalls) {
+                $stockItemDataCalls[] = $arguments;
+                return ['quantity' => (int) $arguments[0], 'is_salable' => true];
+            });
+        $reservations = ['1' => $reservationFirst, '2' => $reservationSecond, '3' => $reservationThird];
+        $reservationCalls = [];
+        $getReservationsQuantityMock->expects($this->exactly(3))
             ->method('execute')
-            ->with('2', 1)
-            ->willReturn([
-                'quantity' => 2,
-                'is_salable' => true
-            ]);
-        $getStockItemDataMock->expects($this->at(2))
-            ->method('execute')
-            ->with('3', 1)
-            ->willReturn([
-                'quantity' => 3,
-                'is_salable' => true
-            ]);
-
-        $getReservationsQuantityMock->expects($this->at(0))
-            ->method('execute')
-            ->with('1', 1)
-            ->willReturn($reservationFirst);
+            ->willReturnCallback(function (...$arguments) use (&$reservationCalls, $reservations) {
+                $reservationCalls[] = $arguments;
+                return $reservations[$arguments[0]];
+            });
         $itemMock->expects($this->once())
             ->method('setStoreId')
             ->with(1);
         $itemMock->expects($this->any())
             ->method('getManageStock')
             ->willReturn(false);
-        $getReservationsQuantityMock->expects($this->at(1))
-            ->method('execute')
-            ->with('2', 1)
-            ->willReturn($reservationSecond);
         $itemMockSecond->expects($this->once())
             ->method('setStoreId')
             ->with(1);
@@ -246,10 +234,6 @@ class MsiStockProviderTest extends \PHPUnit\Framework\TestCase
         $this->typeManagerMock->expects($this->any())
             ->method('getCompositeTypes')
             ->willReturn(['configurable', 'bundle']);
-        $getReservationsQuantityMock->expects($this->at(2))
-            ->method('execute')
-            ->with('3', 1)
-            ->willReturn($reservationThird);
         $itemMockThird->expects($this->once())
             ->method('setStoreId')
             ->with(1);
@@ -284,6 +268,9 @@ class MsiStockProviderTest extends \PHPUnit\Framework\TestCase
             ],
             $this->msiStockProvider->getStock($productIds, 1)
         );
+        $expectedCalls = [['1', 1], ['2', 1], ['3', 1]];
+        $this->assertSame($expectedCalls, $stockItemDataCalls);
+        $this->assertSame($expectedCalls, $reservationCalls);
     }
 
     public function testGetStockExceptionCase()

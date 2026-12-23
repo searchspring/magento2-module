@@ -40,7 +40,7 @@ class CompositeStockResolver implements StockResolverInterface
      */
     public function __construct(
         LoggerInterface $logger,
-        array $resolvers = [],
+        array $resolvers = []
     ) {
         $this->resolvers = $resolvers;
         $this->logger =  $logger;
